@@ -23,7 +23,26 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Extract project source
-        run: mkdir app && unzip -q website-source.zip -d app
+        run: |
+          python - <<'PY'
+          from pathlib import Path, PurePosixPath
+          from zipfile import ZipFile
+          import shutil
+
+          with ZipFile("website-source.zip") as archive:
+              for member in archive.infolist():
+                  normalized_name = member.filename.replace("\\", "/")
+                  archive_path = PurePosixPath(normalized_name)
+                  if archive_path.is_absolute() or ".." in archive_path.parts:
+                      raise ValueError(f"Unsafe archive path: {member.filename}")
+                  target = Path("app", *archive_path.parts)
+                  if member.is_dir() or normalized_name.endswith("/"):
+                      target.mkdir(parents=True, exist_ok=True)
+                  else:
+                      target.parent.mkdir(parents=True, exist_ok=True)
+                      with archive.open(member) as source, target.open("wb") as destination:
+                          shutil.copyfileobj(source, destination)
+          PY
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
